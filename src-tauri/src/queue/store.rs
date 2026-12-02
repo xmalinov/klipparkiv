@@ -249,7 +249,11 @@ impl TaskStore {
     }
 
     /// Maps the exit code and the collected flags to a user-visible state.
-    pub(crate) fn finish_completed(&self, id: &str) {
+    ///
+    /// `hint` replaces the generic "playlist errors" text: with `--ignore-errors`
+    /// a whole playlist can fail (for example on YouTube's bot wall) while the
+    /// exit code stays 0, and the count alone does not tell the user what to do.
+    pub(crate) fn finish_completed(&self, id: &str, hint: Option<String>) {
         let (skipped, errors) = {
             let inner = self.inner.lock().unwrap();
             match inner.tasks.get(id) {
@@ -263,10 +267,12 @@ impl TaskStore {
             self.finish(
                 id,
                 TaskState::Partial,
-                Some(i18n::tf(
-                    || format!("ошибок в плейлисте: {errors}"),
-                    || format!("playlist errors: {errors}"),
-                )),
+                Some(hint.unwrap_or_else(|| {
+                    i18n::tf(
+                        || format!("ошибок в плейлисте: {errors}"),
+                        || format!("playlist errors: {errors}"),
+                    )
+                })),
             );
         } else {
             self.finish(id, TaskState::Done, None);

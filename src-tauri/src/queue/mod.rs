@@ -11,7 +11,7 @@ pub(crate) mod validate;
 pub(crate) use store::TaskStore;
 
 #[cfg(test)]
-pub(crate) use runner::{downloaded_path, is_skip_line};
+pub(crate) use runner::{downloaded_path, failure_reason, is_bot_check, is_skip_line};
 #[cfg(test)]
 pub(crate) use store::{DEFAULT_CONCURRENCY, MAX_FINISHED_TASKS, TaskMode, TaskState};
 #[cfg(test)]
@@ -23,6 +23,7 @@ pub(crate) use validate::{
 };
 #[cfg(test)]
 mod tests {
+    use std::collections::VecDeque;
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
 
@@ -130,6 +131,46 @@ mod tests {
             "[youtube] abc: has already been recorded in the archive"
         ));
         assert!(!is_skip_line("[download] Destination: C:\\media\\a.mp3"));
+    }
+
+    fn tail(lines: &[&str]) -> VecDeque<String> {
+        lines.iter().map(|line| line.to_string()).collect()
+    }
+
+    #[test]
+    fn explains_the_youtube_bot_check() {
+        let blocked = tail(&[
+            "[youtube] abc: Downloading web player API JSON",
+            "WARNING: [youtube] No title found in player responses; falling back to title from initial data. Other metadata may also be missing",
+            "ERROR: [youtube] abc: Sign in to confirm you\u{2019}re not a bot. This helps protect our community.",
+        ]);
+        assert!(is_bot_check(&blocked));
+        let reason = failure_reason(&blocked).expect("a reason");
+        assert!(!reason.contains("Sign in to confirm"), "{reason}");
+        let lowercase = reason.to_lowercase();
+        assert!(
+            lowercase.contains("бот") || lowercase.contains("bot"),
+            "{reason}"
+        );
+
+        assert!(is_bot_check(&tail(&[
+            "[debug] [youtube] abc: web player response playability status: LOGIN_REQUIRED",
+        ])));
+    }
+
+    #[test]
+    fn keeps_the_last_error_line_for_other_failures() {
+        let failed = tail(&[
+            "WARNING: [youtube] abc: something changed",
+            "ERROR: [youtube] abc: Video unavailable",
+            "  ",
+        ]);
+        assert!(!is_bot_check(&failed));
+        assert_eq!(
+            failure_reason(&failed).as_deref(),
+            Some("ERROR: [youtube] abc: Video unavailable")
+        );
+        assert_eq!(failure_reason(&VecDeque::new()), None);
     }
 
     #[test]
@@ -319,7 +360,7 @@ https://youtu.be/b 00:01:30-00:05:00
             let task = enqueue(&store);
 
             store.mark_skipped(&task.id);
-            store.finish_completed(&task.id);
+            store.finish_completed(&task.id, None);
 
             let snapshot = store.snapshot(&task.id).unwrap();
             assert_eq!(snapshot.state, TaskState::Skipped);
@@ -334,7 +375,7 @@ https://youtu.be/b 00:01:30-00:05:00
             store.note_error(&task.id);
             store.note_error(&task.id);
 
-            store.finish_completed(&task.id);
+            store.finish_completed(&task.id, None);
 
             let snapshot = store.snapshot(&task.id).unwrap();
             assert_eq!(snapshot.state, TaskState::Partial);
@@ -350,12 +391,39 @@ https://youtu.be/b 00:01:30-00:05:00
         }
 
         #[test]
+        fn a_bot_check_hint_replaces_the_playlist_error_count() {
+            let store = TaskStore::default();
+            let task = enqueue(&store);
+            store.note_error(&task.id);
+
+            let hint = "YouTube требует подтвердить, что вы не робот".to_string();
+            store.finish_completed(&task.id, Some(hint.clone()));
+
+            let snapshot = store.snapshot(&task.id).unwrap();
+            assert_eq!(snapshot.state, TaskState::Partial);
+            assert_eq!(snapshot.error.as_deref(), Some(hint.as_str()));
+            assert_eq!(snapshot.percent, 0.0);
+        }
+
+        #[test]
+        fn a_hint_does_not_turn_a_clean_run_into_a_partial_one() {
+            let store = TaskStore::default();
+            let task = enqueue(&store);
+
+            store.finish_completed(&task.id, Some("hint".into()));
+
+            let snapshot = store.snapshot(&task.id).unwrap();
+            assert_eq!(snapshot.state, TaskState::Done);
+            assert_eq!(snapshot.error, None);
+        }
+
+        #[test]
         fn a_clean_run_finishes_as_done_at_one_hundred_percent() {
             let store = TaskStore::default();
             let task = enqueue(&store);
             store.apply_progress(&task.id, 55.0, None, None, None, None);
 
-            store.finish_completed(&task.id);
+            store.finish_completed(&task.id, None);
 
             let snapshot = store.snapshot(&task.id).unwrap();
             assert_eq!(snapshot.state, TaskState::Done);
@@ -471,7 +539,7 @@ https://youtu.be/b 00:01:30-00:05:00
             store.mark_skipped("nope");
             store.note_error("nope");
             store.note_destination("nope", Path::new("a.mp3"));
-            store.finish_completed("nope");
+            store.finish_completed("nope", None);
             assert_eq!(store.all().len(), 0);
         }
 

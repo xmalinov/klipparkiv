@@ -82,15 +82,10 @@ pub(crate) async fn run_task(app: AppHandle, id: String, exe: PathBuf, argv: Vec
     if canceled {
         store.finish(&id, TaskState::Canceled, None);
     } else if matches!(&status, Ok(s) if s.success()) {
-        store.finish_completed(&id);
+        let hint = bot_check_hint(&stderr_tail.lock().unwrap());
+        store.finish_completed(&id, hint);
     } else {
-        let reason = stderr_tail
-            .lock()
-            .unwrap()
-            .iter()
-            .rev()
-            .find(|line| !line.trim().is_empty())
-            .cloned()
+        let reason = failure_reason(&stderr_tail.lock().unwrap())
             .or_else(|| status.err().map(|error| error.to_string()))
             .unwrap_or_else(|| i18n::t("yt-dlp завершился с ошибкой", "yt-dlp failed"));
         store.finish(&id, TaskState::Failed, Some(reason));
@@ -170,6 +165,38 @@ pub(crate) fn is_skip_line(line: &str) -> bool {
     let line = line.trim();
     line.ends_with("has already been downloaded")
         || line.contains("has already been recorded in the archive")
+}
+
+/// YouTube's bot wall: every player client answers `LOGIN_REQUIRED` and the run
+/// ends with "Sign in to confirm you're not a bot". The raw line is English and
+/// says nothing about what to do, so it is replaced with an actionable hint.
+pub(crate) fn is_bot_check(tail: &VecDeque<String>) -> bool {
+    tail.iter().any(|line| {
+        let line = line.to_ascii_lowercase();
+        (line.contains("sign in to confirm") && line.contains("not a bot"))
+            || line.contains("login_required")
+    })
+}
+
+/// The user-visible hint for YouTube's bot wall, if the run ran into it.
+fn bot_check_hint(tail: &VecDeque<String>) -> Option<String> {
+    is_bot_check(tail).then(|| {
+        i18n::t(
+            "YouTube требует подтвердить, что вы не робот. Повторите через несколько часов, обновите yt-dlp или смените IP (VPN)",
+            "YouTube wants to confirm you're not a bot. Retry in a few hours, update yt-dlp or change your IP (VPN)",
+        )
+    })
+}
+
+/// The user-visible reason for a failed run: either the bot-check hint or the
+/// last non-empty stderr line, which is what yt-dlp reports as the error.
+pub(crate) fn failure_reason(tail: &VecDeque<String>) -> Option<String> {
+    bot_check_hint(tail).or_else(|| {
+        tail.iter()
+            .rev()
+            .find(|line| !line.trim().is_empty())
+            .cloned()
+    })
 }
 
 async fn read_stderr(
