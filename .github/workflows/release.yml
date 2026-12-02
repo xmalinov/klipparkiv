@@ -30,7 +30,7 @@ jobs:
         run: npm run models:fetch
 
       # cargo-llvm-cov 0.9.1 cannot read Rust 1.100 coverage on Windows.
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.120.0
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -123,7 +123,7 @@ jobs:
           cache: npm
 
       # cargo-llvm-cov 0.9.1 cannot read Rust 1.100 coverage on Windows.
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.120.0
 
       - uses: Swatinem/rust-cache@v2
         with:
