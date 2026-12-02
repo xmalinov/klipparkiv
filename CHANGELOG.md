@@ -10,6 +10,18 @@ to [Semantic Versioning](https://semver.org/).
 
 ## English
 
+### [1.9.1] — 2026-12-02
+
+A download that YouTube blocks with "Sign in to confirm you're not a bot" now shows an actionable hint instead of the raw yt-dlp warning.
+
+#### Fixed
+
+- When YouTube asks to confirm you are not a bot, the queue shows a readable
+  message with what to try (wait a few hours, update yt-dlp, change the IP),
+  for single downloads and playlists alike.
+- Playlist runs that fail on that wall no longer report only
+  "playlist errors: N".
+
 ### [1.9.0] — 2026-11-25
 
 Internal refactor release. Features are the same as 1.8.0; the code under them
@@ -334,6 +346,18 @@ First public release.
 - Portable layout: settings and index in `data\`, media in `audio\` and `video\`.
 
 ## Русский
+
+### [1.9.1] — 2026-12-02
+
+Загрузка, которую YouTube блокирует проверкой «подтвердите, что вы не робот», теперь показывает понятную подсказку вместо сырого предупреждения yt-dlp.
+
+#### Исправлено
+
+- При бот-проверке YouTube очередь выводит читаемое сообщение с вариантами
+  действий (подождать несколько часов, обновить yt-dlp, сменить IP) — и для
+  одиночных загрузок, и для плейлистов.
+- Прогоны плейлистов, упавшие на этой проверке, больше не отделываются одним
+  «ошибок в плейлисте: N».
 
 ### [1.9.0] — 2026-11-25
 
