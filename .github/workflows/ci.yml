@@ -35,7 +35,7 @@ jobs:
         run: npm run test:coverage
 
       - name: Upload frontend coverage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: frontend-coverage
           path: coverage/
@@ -62,7 +62,7 @@ jobs:
           cache: npm
 
       # cargo-llvm-cov 0.9.1 cannot read Rust 1.100 coverage on Windows.
-      - uses: dtolnay/rust-toolchain@1.99.1
+      - uses: dtolnay/rust-toolchain@1.120.0
         with:
           components: clippy, rustfmt, llvm-tools-preview
 
@@ -115,7 +115,7 @@ jobs:
 
       - name: Upload Rust coverage
         if: runner.os == 'Windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: rust-coverage
           path: src-tauri/lcov.info
