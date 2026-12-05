@@ -10,6 +10,21 @@ to [Semantic Versioning](https://semver.org/).
 
 ## English
 
+### [1.9.2] — 2026-12-06
+
+A download no longer dies with `OSError: [Errno 22] Invalid argument` when the
+video title contains characters outside ASCII, such as `®` or Cyrillic.
+
+#### Fixed
+
+- The queue reads yt-dlp output as bytes and replaces bytes that are not valid
+  UTF-8 instead of stopping at them. Previously the first line printed in the
+  Windows codepage (cp1251) closed the pipe, and the running yt-dlp died with
+  `OSError: [Errno 22] Invalid argument`.
+- yt-dlp and the metadata probe run with `--encoding utf-8`, so titles with `®`
+  or Cyrillic stay readable in the log and in the preview instead of turning
+  into replacement characters.
+
 ### [1.9.1] — 2026-12-02
 
 A download that YouTube blocks with "Sign in to confirm you're not a bot" now shows an actionable hint instead of the raw yt-dlp warning.
@@ -346,6 +361,20 @@ First public release.
 - Portable layout: settings and index in `data\`, media in `audio\` and `video\`.
 
 ## Русский
+
+### [1.9.2] — 2026-12-06
+
+Загрузка больше не падает с `OSError: [Errno 22] Invalid argument`, если в
+названии видео есть символы вне ASCII — например, `®` или кириллица.
+
+#### Исправлено
+
+- Очередь читает вывод yt-dlp как байты и заменяет невалидные для UTF-8 байты,
+  а не останавливается на них. Раньше первая же строка в системной кодировке
+  Windows (cp1251) закрывала пайп, и запущенный yt-dlp падал с
+  `OSError: [Errno 22] Invalid argument`.
+- yt-dlp и чтение метаданных запускаются с `--encoding utf-8`, поэтому названия
+  с `®` и кириллицей остаются читаемыми в логе и в предпросмотре.
 
 ### [1.9.1] — 2026-12-02
 
