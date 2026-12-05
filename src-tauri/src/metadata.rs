@@ -38,6 +38,8 @@ pub const PROBE_ARGS: &[&str] = &[
     "--no-warnings",
     "--flat-playlist",
     "--no-color",
+    "--encoding",
+    "utf-8",
     "--skip-download",
     "--dump-single-json",
 ];
@@ -268,6 +270,10 @@ mod tests {
         assert!(args.contains(&"--dump-single-json".to_string()));
         assert!(args.contains(&"--skip-download".to_string()));
         assert!(args.contains(&"--flat-playlist".to_string()));
+        assert!(
+            args.windows(2).any(|pair| pair == ["--encoding", "utf-8"]),
+            "probe output must be UTF-8: {args:?}"
+        );
         assert!(!args.contains(&"--no-playlist".to_string()));
         assert_eq!(args.last().unwrap(), "https://youtu.be/abc");
     }

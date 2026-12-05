@@ -280,6 +280,11 @@ pub fn build(request: &ArgsRequest<'_>) -> Result<Vec<OsString>, ArgsError> {
     push(&mut args, "--progress-template");
     push(&mut args, crate::progress::PROGRESS_TEMPLATE);
     push(&mut args, "--no-color");
+    // The app reads yt-dlp output from a pipe as UTF-8. Without this flag
+    // Windows yt-dlp writes the system codepage, and a title with `®` or
+    // Cyrillic turns into bytes the reader has to replace.
+    push(&mut args, "--encoding");
+    push(&mut args, "utf-8");
     match request.playlist {
         Some(_) => {
             push(&mut args, "--yes-playlist");
@@ -472,6 +477,8 @@ mod tests {
             "--progress-template".to_string(),
             crate::progress::PROGRESS_TEMPLATE.to_string(),
             "--no-color".to_string(),
+            "--encoding".to_string(),
+            "utf-8".to_string(),
             "--no-playlist".to_string(),
             "--ffmpeg-location".to_string(),
             path(&["bin"]),

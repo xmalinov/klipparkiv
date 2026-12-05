@@ -97,15 +97,43 @@ pub(crate) async fn run_task(app: AppHandle, id: String, exe: PathBuf, argv: Vec
     task_finished(&app);
 }
 
+/// Reads one line of child output, decoding it as UTF-8 with replacement.
+///
+/// `BufRead::lines()` stops with an error at the first byte that is not valid
+/// UTF-8. yt-dlp is a console program, so on Windows it writes to the pipe in
+/// the system codepage (cp1251 here): a title with `®` or Cyrillic produces
+/// bytes like `0xAE`. That closed the stdout pipe mid-download and the running
+/// yt-dlp died with `OSError: [Errno 22] Invalid argument`, which is what the
+/// queue showed as the failure reason. Line reading must never abort on
+/// encoding; `--encoding utf-8` in the arguments keeps the text readable.
+async fn next_output_line<R: tokio::io::AsyncRead + Unpin>(
+    reader: &mut BufReader<R>,
+) -> std::io::Result<Option<String>> {
+    let mut raw = Vec::new();
+    if reader.read_until(b'\n', &mut raw).await? == 0 {
+        return Ok(None);
+    }
+    Ok(Some(output_line(&raw)))
+}
+
+/// Decodes raw line bytes, without the trailing line ending.
+pub(crate) fn output_line(raw: &[u8]) -> String {
+    let end = raw
+        .iter()
+        .rposition(|byte| !matches!(byte, b'\n' | b'\r'))
+        .map_or(0, |index| index + 1);
+    String::from_utf8_lossy(&raw[..end]).into_owned()
+}
+
 async fn read_stdout(
     app: AppHandle,
     store: Arc<TaskStore>,
     id: String,
     stream: tokio::process::ChildStdout,
 ) {
-    let mut lines = BufReader::new(stream).lines();
+    let mut lines = BufReader::new(stream);
     let mut throttle = ProgressThrottle::new(PROGRESS_EMIT_INTERVAL);
-    while let Ok(Some(line)) = lines.next_line().await {
+    while let Ok(Some(line)) = next_output_line(&mut lines).await {
         if let Some(parsed) = progress::parse_line(&line) {
             // Always update the snapshot; only the event is rate limited.
             let snapshot = store.apply_progress(
@@ -206,8 +234,8 @@ async fn read_stderr(
     stream: tokio::process::ChildStderr,
     tail: Arc<Mutex<VecDeque<String>>>,
 ) {
-    let mut lines = BufReader::new(stream).lines();
-    while let Ok(Some(line)) = lines.next_line().await {
+    let mut lines = BufReader::new(stream);
+    while let Ok(Some(line)) = next_output_line(&mut lines).await {
         {
             let mut buffer = tail.lock().unwrap();
             if buffer.len() == 200 {
@@ -225,5 +253,47 @@ async fn read_stderr(
                 line,
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_valid_utf8_output_as_is() {
+        assert_eq!(output_line("Привет®\n".as_bytes()), "Привет®");
+        assert_eq!(
+            output_line(b"[download] 100% of 2MiB\r\n"),
+            "[download] 100% of 2MiB"
+        );
+        assert_eq!(output_line(b""), "");
+    }
+
+    #[test]
+    fn substitutes_bytes_that_are_not_utf8() {
+        // cp1251 `®` and `П` are single bytes, not valid UTF-8 on their own.
+        assert_eq!(output_line(b"Strat\xae"), "Strat\u{fffd}");
+        assert_eq!(output_line(b"\xcf\xf0\xe8"), "\u{fffd}\u{fffd}\u{fffd}");
+    }
+
+    /// Regression: the queue used `BufRead::lines()`, which returned an error on
+    /// `\xae`, so the reader stopped, the pipe closed and the running yt-dlp
+    /// died with `OSError: [Errno 22] Invalid argument`. Reading must continue
+    /// through the whole stream.
+    #[tokio::test]
+    async fn keeps_reading_after_a_line_that_is_not_utf8() {
+        let raw: &[u8] = b"[download] Destination: Strat\xae.webm\n[download] 100% of 2MiB\n";
+        let mut reader = BufReader::new(raw);
+
+        assert_eq!(
+            next_output_line(&mut reader).await.unwrap().as_deref(),
+            Some("[download] Destination: Strat\u{fffd}.webm")
+        );
+        assert_eq!(
+            next_output_line(&mut reader).await.unwrap().as_deref(),
+            Some("[download] 100% of 2MiB")
+        );
+        assert_eq!(next_output_line(&mut reader).await.unwrap(), None);
     }
 }
