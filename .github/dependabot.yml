@@ -31,6 +31,10 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
+    ignore:
+      # Rust 1.99.1 pinned on purpose: cargo-llvm-cov 0.9.1 cannot read
+      # Rust 1.100 coverage on Windows, so Dependabot's bumps only break CI.
+      - dependency-name: "dtolnay/rust-toolchain"
     groups:
       github-actions:
         patterns:
