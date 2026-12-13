@@ -190,8 +190,11 @@ pub fn run() {
             let tray_icon = app.default_window_icon().cloned();
 
             if let Some(icon) = tray_icon {
-                let builder = TrayIconBuilder::with_id("main")
-                    .icon(icon)
+                #[cfg(target_os = "macos")]
+                let builder = TrayIconBuilder::with_id("main").icon_templated(icon);
+                #[cfg(not(target_os = "macos"))]
+                let builder = TrayIconBuilder::with_id("main").icon(icon);
+                let builder = builder
                     .tooltip("Klipparkiv")
                     .menu(&menu)
                     .show_menu_on_left_click(true)
@@ -208,8 +211,6 @@ pub fn run() {
                         "quit" => app.exit(0),
                         _ => {}
                     });
-                #[cfg(target_os = "macos")]
-                let builder = builder.icon_as_template(true);
                 builder.build(app)?;
             }
             update::schedule_startup_check(app.handle().clone());
